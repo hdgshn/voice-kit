@@ -52,7 +52,7 @@ or hold-to-mute button. `kit.disable()` releases the mic and hangs up on everyon
 
 | call | what it does |
 | --- | --- |
-| `new VoiceKit({ send, iceServers?, audioRoot?, bannerRoot?, banner?, onChange? })` | `send(to, data)` is the only required option |
+| `new VoiceKit({ send, selfId?, iceServers?, audioRoot?, bannerRoot?, banner?, onChange? })` | `send(to, data)` is the only required option |
 | `await enable()` | asks for the mic; resolves `{ ok }` or `{ ok: false, reason: 'denied' \| 'unavailable' \| 'unsupported' }` |
 | `mute()` `unmute()` `toggle()` | outgoing track on/off, call stays up |
 | `call(peerId)` | offer a call to one peer (idempotent, ignores a second offer mid-flight) |
@@ -101,11 +101,18 @@ channel in a browser. Swap in your own: a WebSocket relay is about 15 lines.
 - Autoplay: remote audio is attached to hidden `<audio autoplay playsinline>` elements.
   If the browser blocks playback before a user gesture, the first click in your app
   clears it; `audio.play()` is retried on every incoming track.
-- Two peers offering at the same moment is handled: the incoming offer wins and the
-  local one is rolled back.
+- Two peers offering at the same moment (both press the mic together) is handled with
+  the standard polite/impolite pattern: one side ignores the incoming offer and waits
+  for the answer to its own, the other rolls its offer back and answers. The roles are
+  fixed by comparing peer ids, and both sides reach the same verdict without extra
+  configuration (it falls back to comparing SDP session ids). Pass `selfId` if you want
+  to choose which side is which; the console logs `[voice-kit] glare: me=... them=...
+  role=polite|impolite` whenever it happens.
 - Muting keeps the connection and the microphone device open. That is deliberate
   (instant unmute, no permission prompt), and it means the browser's mic indicator
   stays on while muted. Use `disable()` to actually release the device.
+- ICE candidates that arrive before the description they belong to are queued and
+  applied once it lands, so a fast signalling channel does not throw them away.
 - If a peer's connection fails, the entry stays in `state().peers` with
   `state: 'failed'` so a later `call()` to the same id can reuse it. Call `drop(id)`
   when a peer leaves for good.
