@@ -58,7 +58,7 @@ let peer = null;
 let conn = null;
 
 const kit = new VoiceKit({
-  get selfId() { return peer && peer.id; },
+  selfId: () => (peer && peer.id) || null,
   send: (to, data) => {
     if (conn && conn.open) conn.send({ voice: data });
   },
