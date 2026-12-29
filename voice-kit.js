@@ -17,6 +17,11 @@ const STUN = [{ urls: 'stun:stun.l.google.com:19302' }];
 // PeerJS binary packing, structured clone over a socket) will either mangle them or
 // refuse them outright, so everything leaves this module as plain JSON.
 const sdpOut = (d) => ({ type: d.type, sdp: d.sdp });
+const sessionId = (sdp) => {
+  if (!sdp) return null;
+  const line = sdp.split(/\r?\n/).find((l) => l.indexOf('o=') === 0);
+  return line ? line.split(' ')[1] : null;
+};
 const iceOut = (c) => ({
   candidate: c.candidate,
   sdpMid: c.sdpMid,
@@ -144,9 +149,21 @@ export class VoiceKit {
   // them has to give way, and both sides must agree on which: the one with the
   // smaller id. Without a selfId we cannot break the tie, so both give way and the
   // call never connects.
-  _polite(from) {
+  _polite(c, from, theirSdp) {
     const me = typeof this.selfId === 'function' ? this.selfId() : this.selfId;
-    return me == null ? true : String(me) < String(from);
+    if (me != null) {
+      const polite = String(me) >= String(from);
+      console.log('[voice-kit] glare: me=' + me + ' them=' + from + ' role=' + (polite ? 'polite' : 'impolite'));
+      return polite;
+    }
+    // no selfId: break the tie on the SDP session ids, which both sides can see and
+    // which are unique, so the two peers always reach the same verdict
+    const mine = sessionId(c.pc.localDescription && c.pc.localDescription.sdp);
+    const theirs = sessionId(theirSdp && theirSdp.sdp);
+    if (!mine || !theirs) return true;
+    const polite = mine >= theirs;
+    console.log('[voice-kit] glare (no selfId): me=' + mine + ' them=' + theirs + ' role=' + (polite ? 'polite' : 'impolite'));
+    return polite;
   }
 
   _conn(id) {
@@ -158,7 +175,7 @@ export class VoiceKit {
     audio.setAttribute('playsinline', '');
     audio.style.display = 'none';
     this.audioRoot.appendChild(audio);
-    c = { pc, audio };
+    c = { pc, audio, makingOffer: false, pending: [] };
     this.peers.set(id, c);
     pc.onicecandidate = (e) => {
       if (e.candidate) this.send(id, { t: 'voice-ice', candidate: iceOut(e.candidate) });
@@ -192,13 +209,18 @@ export class VoiceKit {
 
   async _call(id) {
     const c = this._conn(id);
-    if (c.pc.signalingState !== 'stable') return; // an offer is already in flight
-    const offer = await c.pc.createOffer();
-    // the other side's offer may have landed while we were building ours, in which
-    // case ours is already stale and setting it would throw
-    if (c.pc.signalingState !== 'stable') return;
-    await c.pc.setLocalDescription(offer);
-    this.send(id, { t: 'voice-offer', sdp: sdpOut(c.pc.localDescription) });
+    if (c.makingOffer || c.pc.signalingState !== 'stable') return; // an offer is already in flight
+    c.makingOffer = true;
+    try {
+      const offer = await c.pc.createOffer();
+      // the other side's offer may have landed while we were building ours, in which
+      // case ours is stale and setting it would throw
+      if (c.pc.signalingState !== 'stable') return;
+      await c.pc.setLocalDescription(offer);
+      this.send(id, { t: 'voice-offer', sdp: sdpOut(c.pc.localDescription) });
+    } finally {
+      c.makingOffer = false;
+    }
   }
 
   /** Hand every signalling message you receive to this. Unknown messages are ignored. */
@@ -207,8 +229,8 @@ export class VoiceKit {
     try {
       if (msg.t === 'voice-offer') {
         const c = this._conn(from);
-        const collision = c.pc.signalingState !== 'stable';
-        if (collision && !this._polite(from)) return; // our own offer wins; theirs is ignored
+        const collision = c.makingOffer || c.pc.signalingState !== 'stable';
+        if (collision && !this._polite(c, from, msg.sdp)) return; // our offer wins; theirs is ignored
         if (collision) await c.pc.setLocalDescription({ type: 'rollback' });
         await c.pc.setRemoteDescription(msg.sdp);
         if (this.stream) {
@@ -217,20 +239,38 @@ export class VoiceKit {
             if (!senders.some((s) => s.track === t)) c.pc.addTrack(t, this.stream);
           }
         }
+        await this._flushIce(c);
         const answer = await c.pc.createAnswer();
         await c.pc.setLocalDescription(answer);
         this.send(from, { t: 'voice-answer', sdp: sdpOut(c.pc.localDescription) });
       } else if (msg.t === 'voice-answer') {
         const c = this.peers.get(from);
-        if (c && c.pc.signalingState === 'have-local-offer') await c.pc.setRemoteDescription(msg.sdp);
+        if (c && c.pc.signalingState === 'have-local-offer') {
+          await c.pc.setRemoteDescription(msg.sdp);
+          await this._flushIce(c);
+        }
       } else if (msg.t === 'voice-ice') {
-        await this._conn(from).pc.addIceCandidate(msg.candidate);
+        // candidates can arrive before the description they belong to; hold them
+        const c = this._conn(from);
+        if (!c.pc.remoteDescription) c.pending.push(msg.candidate);
+        else await c.pc.addIceCandidate(msg.candidate);
       } else if (msg.t === 'voice-bye') {
         this.drop(from);
       }
     } catch (err) {
       // a late or duplicate candidate, or a peer that vanished mid-handshake
       console.warn('[voice-kit] signal', msg.t, err && err.message);
+    }
+  }
+
+  async _flushIce(c) {
+    const queued = c.pending.splice(0);
+    for (const cand of queued) {
+      try {
+        await c.pc.addIceCandidate(cand);
+      } catch (e) {
+        /* a candidate for a description that never arrived */
+      }
     }
   }
 
