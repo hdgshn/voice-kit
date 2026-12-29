@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>voice-kit demo</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center;
+    background: #141416; color: #ececf0; font: 15px/1.5 system-ui, -apple-system, sans-serif; }
+  main { width: min(92vw, 460px); padding: 22px; border-radius: 16px; background: #1d1d21;
+    box-shadow: 0 10px 40px rgba(0,0,0,.45); }
+  h1 { margin: 0 0 4px; font-size: 19px; letter-spacing: .2px; }
+  p.sub { margin: 0 0 18px; color: #9a9aa4; font-size: 13px; }
+  .row { display: flex; gap: 8px; margin-bottom: 10px; }
+  input { flex: 1; padding: 10px 12px; border-radius: 10px; border: 1px solid #33333a;
+    background: #131316; color: #ececf0; font: inherit; text-transform: uppercase; letter-spacing: 3px; }
+  button { padding: 10px 14px; border-radius: 10px; border: 0; background: #2c2c33; color: #ececf0;
+    font: inherit; cursor: pointer; }
+  button.primary { background: #3d6bff; }
+  button[data-state="on"] { background: #1f9d55; }
+  button[data-state="muted"] { background: #7a5c12; }
+  button:disabled { opacity: .45; cursor: default; }
+  #status { margin-top: 12px; font-size: 13px; color: #b6b6c0; min-height: 20px; }
+  #code { font-weight: 700; letter-spacing: 2px; color: #8fb2ff; }
+  #log { margin-top: 12px; font: 12px/1.45 ui-monospace, monospace; color: #7c7c88;
+    max-height: 150px; overflow: auto; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<main>
+  <h1>voice-kit</h1>
+  <p class="sub">Two tabs, same code. Press the mic in both. PeerJS is the signalling channel here; the module itself has no dependencies.</p>
+  <div class="row">
+    <input id="code" maxlength="4" placeholder="CODE" autocomplete="off" />
+    <button id="host" class="primary">Create</button>
+    <button id="join">Join</button>
+  </div>
+  <div class="row">
+    <button id="mic" data-state="off" aria-pressed="false">Mic off</button>
+  </div>
+  <div id="status">Not connected.</div>
+  <div id="log"></div>
+</main>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script type="module">
+import { VoiceKit } from './voice-kit.js';
+
+const $ = (s) => document.querySelector(s);
+const log = (m) => { $('#log').textContent = `${new Date().toLocaleTimeString()}  ${m}\n` + $('#log').textContent; };
+const setStatus = (m) => { $('#status').innerHTML = m; };
+
+const PREFIX = 'voice-kit-demo-';
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const makeCode = () => Array.from({ length: 4 }, () => ALPHABET[Math.floor(Math.random() * ALPHABET.length)]).join('');
+
+let peer = null;
+let conn = null;
+
+const kit = new VoiceKit({
+  get selfId() { return peer && peer.id; },
+  send: (to, data) => {
+    if (conn && conn.open) conn.send({ voice: data });
+  },
+  onChange: (s) => {
+    const btn = $('#mic');
+    btn.textContent = !s.enabled ? 'Mic off' : s.muted ? 'Muted' : 'Mic on';
+    const live = s.peers.filter((p) => p.state === 'connected').length;
+    if (s.enabled || live) setStatus(`Mic ${s.enabled ? (s.muted ? 'muted' : 'on') : 'off'} · ${live} voice link${live === 1 ? '' : 's'}`);
+  },
+});
+window.__voice = kit;
+window.__demo = { get peer() { return peer; }, get conn() { return conn; } };
+
+function wire(c) {
+  conn = c;
+  conn.on('data', (d) => { if (d && d.voice) kit.handle(conn.peer, d.voice); });
+  conn.on('open', () => {
+    const label = conn.peer.startsWith(PREFIX) ? conn.peer.slice(PREFIX.length) : 'the other player';
+    setStatus(`Connected to <span id="code">${label}</span> — press the mic.`);
+    log('data channel open');
+    if (kit.enabled) kit.call(conn.peer);
+  });
+  conn.on('close', () => { kit.drop(conn.peer); setStatus('Peer left.'); log('data channel closed'); });
+}
+
+function start(id) {
+  $('#host').disabled = $('#join').disabled = true;
+  peer = id ? new Peer(id, { debug: 0 }) : new Peer({ debug: 0 });
+  peer.on('open', () => log('signalling peer open: ' + peer.id));
+  peer.on('error', (e) => { log('peer error: ' + (e.type || e.message)); setStatus('Signalling error: ' + (e.type || e.message)); });
+  return peer;
+}
+
+$('#host').onclick = () => {
+  const code = makeCode();
+  $('#code').value = code;
+  start(PREFIX + code).on('open', () => {
+    setStatus(`Room <span id="code">${code}</span> — open this page in another tab and join with that code.`);
+  });
+  peer.on('connection', wire);
+};
+
+$('#join').onclick = () => {
+  const code = ($('#code').value || '').trim().toUpperCase();
+  if (code.length !== 4) return setStatus('Enter the 4-character code.');
+  start();
+  peer.on('open', () => {
+    log('connecting to ' + PREFIX + code);
+    wire(peer.connect(PREFIX + code, { reliable: true }));
+  });
+};
+
+$('#mic').onclick = async () => {
+  if (!kit.enabled) {
+    const r = await kit.enable();
+    log('mic: ' + (r.ok ? 'granted' : r.reason));
+    if (r.ok && conn && conn.open) kit.call(conn.peer);
+  } else {
+    await kit.toggle();
+    log('mic: ' + (kit.muted ? 'muted' : 'unmuted'));
+  }
+  const s = kit.state();
+  $('#mic').textContent = !s.enabled ? 'Mic off' : s.muted ? 'Muted' : 'Mic on';
+};
+
+// deep link for the automated test: ?join=CODE
+const q = new URLSearchParams(location.search);
+if (q.get('join')) { $('#code').value = q.get('join').toUpperCase(); $('#join').click(); }
+</script>
+</body>
+</html>
