@@ -23,6 +23,17 @@
   <div id="damage-vignette" aria-hidden="true"></div>
   <div id="hit-arc" aria-hidden="true"></div>
 
+  <!-- Mobile portrait -> landscape prompt overlay -->
+  <div id="rotate-overlay" role="dialog" aria-modal="true">
+    <div class="rotate-card">
+      <div class="rotate-icon" aria-hidden="true">📱</div>
+      <h2 data-i18n="rotateTitle">ROTATE TO LANDSCAPE</h2>
+      <p data-i18n="rotateMsg">Turn your phone sideways for the best combat view.</p>
+      <button id="btn-force-landscape" class="btn-primary" data-i18n="rotateBtn">FULLSCREEN LANDSCAPE</button>
+      <button id="btn-skip-rotate" class="rotate-skip" data-i18n="rotateSkip">Continue vertically</button>
+    </div>
+  </div>
+
   <!-- LOADING SCREEN -->
   <section id="screen-loading" class="overlay-screen">
     <div class="load-box">

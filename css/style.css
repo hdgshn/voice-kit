@@ -678,8 +678,75 @@ html[lang="ar"] .lang-pill[data-lang="ar"] {
   background: rgba(240, 166, 66, 0.35);
 }
 
+/* Mobile portrait -> landscape overlay (shown automatically on touch phones held vertically) */
+#rotate-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(7, 10, 15, 0.94);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+@media (orientation: portrait) and (pointer: coarse) {
+  body:not(.allow-portrait) #rotate-overlay {
+    display: flex;
+  }
+}
+.rotate-card {
+  width: min(320px, 90vw);
+  background: var(--panel-bg);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  padding: 26px 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.rotate-icon {
+  font-size: 46px;
+  display: inline-block;
+  animation: tilt-landscape 2.2s ease-in-out infinite;
+}
+@keyframes tilt-landscape {
+  0%, 20% { transform: rotate(0deg); }
+  50%, 80% { transform: rotate(-90deg); }
+  100% { transform: rotate(0deg); }
+}
+.rotate-card h2 {
+  font-size: 19px;
+  color: var(--amber);
+  letter-spacing: 0.12em;
+}
+.rotate-card p {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.rotate-skip {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-decoration: underline;
+  padding: 6px;
+}
+
 /* Landscape refinements */
 @media (orientation: landscape) and (max-height: 500px) {
+  .menu-gradient { padding-top: calc(8px + var(--safe-t)); padding-bottom: calc(8px + var(--safe-b)); }
+  .menu-center { width: min(520px, 86vw); }
+  .brand-title { font-size: clamp(30px, 8vh, 46px); }
+  .brand-sub { font-size: 13px; margin: 2px 0 12px; }
+  .menu-actions { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .btn-primary, .btn-secondary { padding: 10px 14px; font-size: 13px; }
+  .desktop-tip { display: none; }
   #minimap { width: 68px; height: 68px; }
   #touch-stick { width: 96px; height: 96px; }
   #touch-knob { width: 42px; height: 42px; }

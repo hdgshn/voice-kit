@@ -74,6 +74,10 @@ export const STRINGS = {
     desktopHint: 'WASD Move · Mouse Look · LMB Fire · RMB ADS · R Reload · Space Jump · C Crouch · Q/1-3 Weapon · G Frag',
     offlineReady: 'Offline cache ready',
     copyCode: 'CODE COPIED',
+    rotateTitle: 'ROTATE TO LANDSCAPE',
+    rotateMsg: 'Turn your phone sideways for the best combat view.',
+    rotateBtn: 'FULLSCREEN LANDSCAPE',
+    rotateSkip: 'Continue vertically',
   },
   ar: {
     title: 'ليلة السقوط',
@@ -147,6 +151,10 @@ export const STRINGS = {
     desktopHint: 'WASD حركة · ماوس نظر · يسار إطلاق · يمين تصويب · R تعبئة · مسافة قفز · C انحناء · Q سلاح · G قنبلة',
     offlineReady: 'اللعبة جاهزة بدون إنترنت',
     copyCode: 'تم نسخ الكود',
+    rotateTitle: 'لف التليفون بالعرض',
+    rotateMsg: 'اللعبة مصممة للعب بالعرض على التليفون لأفضل تحكم ورؤية.',
+    rotateBtn: 'تشغيل بالعرض (ملء الشاشة)',
+    rotateSkip: 'المتابعة بالطول',
   },
 };
 

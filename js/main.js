@@ -94,6 +94,19 @@ class NightfallGame {
     });
   }
 
+  async lockLandscape(requestFs = false) {
+    try {
+      if (requestFs && !document.fullscreenElement && document.documentElement.requestFullscreen) {
+        await document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+      }
+    } catch { /* ignore */ }
+    try {
+      if (screen.orientation?.lock) {
+        await screen.orientation.lock('landscape').catch(() => {});
+      }
+    } catch { /* unsupported or blocked outside fullscreen/PWA */ }
+  }
+
   async triggerInstall() {
     if (this.deferredInstall) {
       this.deferredInstall.prompt();
@@ -160,7 +173,10 @@ class NightfallGame {
       this.audio.play(snd, { gain: 0.35, jitter: 0.1 });
     };
 
-    this.controls.onFirstInteract = () => this.audio.unlock();
+    this.controls.onFirstInteract = () => {
+      this.audio.unlock();
+      if (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) this.lockLandscape(false);
+    };
     this.controls.onPauseKey = () => {
       if (this.mode === 'playing') this.setMode('paused');
       else if (this.mode === 'paused') this.setMode('playing');
@@ -181,6 +197,7 @@ class NightfallGame {
     };
 
     bar.style.width = '100%';
+    this.lockLandscape(false);
     setTimeout(() => {
       this.setMode('menu');
       this.clock.start();
@@ -204,6 +221,9 @@ class NightfallGame {
 
   startMatch() {
     this.audio.unlock();
+    if (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) {
+      this.lockLandscape(true);
+    }
     this.deathShown = false;
     this.player.reset();
     this.weapons.reset();
@@ -213,6 +233,10 @@ class NightfallGame {
 
   _bindUI() {
     const byId = (id) => document.getElementById(id);
+    const forceBtn = byId('btn-force-landscape');
+    if (forceBtn) forceBtn.onclick = () => this.lockLandscape(true);
+    const skipBtn = byId('btn-skip-rotate');
+    if (skipBtn) skipBtn.onclick = () => document.body.classList.add('allow-portrait');
     byId('btn-play').onclick = () => this.startMatch();
     byId('btn-online').onclick = () => this.setMode('lobby');
     byId('btn-settings').onclick = () => this.setMode('settings');

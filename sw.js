@@ -1,7 +1,7 @@
 // Versioned Service Worker for NIGHTFALL: DEAD CITY
 // Network-first for HTML, JS, CSS, manifest so updates always reach phones on next open.
 // Cache-first for heavy immutable binary assets (.glb, .wav, .png, vendor/*) for fast offline play!
-const CACHE_NAME = 'nightfall-dead-city-v1.0.1';
+const CACHE_NAME = 'nightfall-dead-city-v1.0.2';
 
 const CORE_ASSETS = [
   './',
