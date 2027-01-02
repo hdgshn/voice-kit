@@ -1,132 +1,255 @@
-<!doctype html>
-<html lang="en">
+<!DOCTYPE html>
+<html lang="en" dir="ltr" translate="no">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>voice-kit demo</title>
-<style>
-  :root { color-scheme: dark; }
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center;
-    background: #141416; color: #ececf0; font: 15px/1.5 system-ui, -apple-system, sans-serif; }
-  main { width: min(92vw, 460px); padding: 22px; border-radius: 16px; background: #1d1d21;
-    box-shadow: 0 10px 40px rgba(0,0,0,.45); }
-  h1 { margin: 0 0 4px; font-size: 19px; letter-spacing: .2px; }
-  p.sub { margin: 0 0 18px; color: #9a9aa4; font-size: 13px; }
-  .row { display: flex; gap: 8px; margin-bottom: 10px; }
-  input { flex: 1; padding: 10px 12px; border-radius: 10px; border: 1px solid #33333a;
-    background: #131316; color: #ececf0; font: inherit; text-transform: uppercase; letter-spacing: 3px; }
-  button { padding: 10px 14px; border-radius: 10px; border: 0; background: #2c2c33; color: #ececf0;
-    font: inherit; cursor: pointer; }
-  button.primary { background: #3d6bff; }
-  button[data-state="on"] { background: #1f9d55; }
-  button[data-state="muted"] { background: #7a5c12; }
-  button:disabled { opacity: .45; cursor: default; }
-  #status { margin-top: 12px; font-size: 13px; color: #b6b6c0; min-height: 20px; }
-  #code { font-weight: 700; letter-spacing: 2px; color: #8fb2ff; }
-  #log { margin-top: 12px; font: 12px/1.45 ui-monospace, monospace; color: #7c7c88;
-    max-height: 150px; overflow: auto; white-space: pre-wrap; }
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="google" content="notranslate">
+  <meta name="theme-color" content="#11151b">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="description" content="NIGHTFALL: DEAD CITY — First-person zombie survival shooter built for mobile browsers with WebGL2, offline PWA support, Arabic/English UI, and online squad mode.">
+  <title>NIGHTFALL: DEAD CITY</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
+  <link rel="stylesheet" href="./css/style.css">
 </head>
-<body>
-<main>
-  <h1>voice-kit</h1>
-  <p class="sub">Two tabs, same code. Press the mic in both. PeerJS is the signalling channel here; the module itself has no dependencies.</p>
-  <div class="row">
-    <input id="code" maxlength="4" placeholder="CODE" autocomplete="off" />
-    <button id="host" class="primary">Create</button>
-    <button id="join">Join</button>
+<body data-mode="loading" translate="no" class="notranslate">
+  <!-- Fullscreen WebGL2 Canvas -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Red damage vignette + directional hit indicator -->
+  <div id="damage-vignette" aria-hidden="true"></div>
+  <div id="hit-arc" aria-hidden="true"></div>
+
+  <!-- LOADING SCREEN -->
+  <section id="screen-loading" class="overlay-screen">
+    <div class="load-box">
+      <div class="brand-tag">SECTOR 07 // DUSK</div>
+      <h1 class="brand-title" data-i18n="title">NIGHTFALL</h1>
+      <div class="brand-sub" data-i18n="subtitle">DEAD CITY</div>
+      <div class="progress-track"><div id="load-bar" class="progress-fill"></div></div>
+      <div id="load-status" class="load-status" data-i18n="loading">LOADING DEAD CITY</div>
+    </div>
+  </section>
+
+  <!-- MAIN MENU (live dusk city orbit visible behind!) -->
+  <section id="screen-menu" class="overlay-screen menu-gradient">
+    <div class="menu-top-bar">
+      <div class="lang-switch">
+        <button class="lang-pill" data-lang="en" id="lang-en-menu">EN</button>
+        <button class="lang-pill" data-lang="ar" id="lang-ar-menu">عربي</button>
+      </div>
+    </div>
+    <div class="menu-center">
+      <div class="brand-tag">OP-04 // OVERCAST</div>
+      <h1 class="brand-title" data-i18n="title">NIGHTFALL</h1>
+      <div class="brand-sub" data-i18n="subtitle">DEAD CITY</div>
+      <div class="menu-actions">
+        <button id="btn-play" class="btn-primary" data-i18n="play">DEPLOY</button>
+        <button id="btn-online" class="btn-secondary" data-i18n="online">ONLINE SQUAD</button>
+        <button id="btn-settings" class="btn-secondary" data-i18n="settings">SETTINGS</button>
+        <button id="btn-install-menu" class="btn-secondary btn-install" data-i18n="install">INSTALL APP</button>
+      </div>
+      <p class="desktop-tip" data-i18n="desktopHint">WASD Move · Mouse Look · LMB Fire · RMB ADS · R Reload · Space Jump · C Crouch · Q/1-3 Weapon · G Frag</p>
+    </div>
+  </section>
+
+  <!-- IN-GAME HUD & TOUCH CONTROLS (STRICTLY HIDDEN OUTSIDE GAMEPLAY/EDITING!) -->
+  <div id="hud-layer">
+    <!-- Right-half look drag surface -->
+    <div id="look-zone"></div>
+
+    <!-- Top-left minimap & wave -->
+    <div class="hud-top-left">
+      <canvas id="minimap" width="96" height="96"></canvas>
+      <div class="wave-chip">
+        <span class="chip-label" data-i18n="wave">WAVE</span>
+        <strong id="hud-wave-val" dir="ltr">1</strong>
+      </div>
+      <div class="wave-chip hostiles">
+        <span class="chip-label" data-i18n="zombiesLeft">HOSTILES</span>
+        <strong id="hud-hostiles-val" dir="ltr">0</strong>
+      </div>
+    </div>
+
+    <!-- Top-right pause button -->
+    <div class="hud-top-right">
+      <button id="btn-pause" class="icon-btn" aria-label="Pause">❚❚</button>
+    </div>
+
+    <!-- Center crosshair, hitmarker, reload bar, wave banner, toast -->
+    <div id="crosshair" aria-hidden="true">
+      <span class="ch top"></span>
+      <span class="ch bottom"></span>
+      <span class="ch left"></span>
+      <span class="ch right"></span>
+      <span class="ch dot"></span>
+    </div>
+    <div id="hitmarker" aria-hidden="true"></div>
+    <div id="reload-progress"><div></div></div>
+    <div id="wave-banner"></div>
+    <div id="hud-toast"></div>
+    <div id="subtitle-box" dir="rtl"></div>
+    <button id="btn-pickup" class="pickup-prompt" style="display:none"></button>
+
+    <!-- Bottom status strip: HP bar + LTR Western-digit ammo counter -->
+    <div class="hud-status-strip">
+      <div class="hp-panel">
+        <span class="chip-label" data-i18n="hp">HP</span>
+        <div class="hp-track"><div id="hud-hp-fill" class="hp-fill"></div></div>
+        <strong id="hud-hp-val" dir="ltr">100</strong>
+      </div>
+      <div class="ammo-panel" dir="ltr">
+        <div class="ammo-meta">
+          <span id="hud-weapon-name">AKM</span>
+          <span class="frag-tag">G:<span id="hud-grenades">3</span></span>
+        </div>
+        <div class="ammo-digits" dir="ltr">
+          <span id="hud-ammo-mag">30</span>
+          <span class="ammo-sep">/</span>
+          <span id="hud-ammo-res">120</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Fixed-base Virtual Joystick (left thumb) -->
+    <div id="touch-stick" class="draggable-ctrl" data-ctrl="joystick">
+      <div id="touch-knob"></div>
+    </div>
+
+    <!-- Right-side thumb action buttons -->
+    <button id="btn-fire" class="touch-btn fire draggable-ctrl" data-ctrl="btnFire" data-i18n="fire">FIRE</button>
+    <button id="btn-ads" class="touch-btn draggable-ctrl" data-ctrl="btnAds" data-i18n="ads">ADS</button>
+    <button id="btn-reload" class="touch-btn draggable-ctrl" data-ctrl="btnReload" data-i18n="reload">RLD</button>
+    <button id="btn-jump" class="touch-btn draggable-ctrl" data-ctrl="btnJump" data-i18n="jump">JMP</button>
+    <button id="btn-crouch" class="touch-btn draggable-ctrl" data-ctrl="btnCrouch" data-i18n="crouch">CRH</button>
+    <button id="btn-swap" class="touch-btn draggable-ctrl" data-ctrl="btnSwap" data-i18n="swap">WPN</button>
+    <button id="btn-grenade" class="touch-btn draggable-ctrl" data-ctrl="btnGrenade" data-i18n="grenade">FRAG</button>
+    <button id="btn-ptt" class="touch-btn ptt draggable-ctrl" data-ctrl="btnPtt" data-i18n="ptt" style="display:none">PTT</button>
+
+    <!-- Layout Editor floating toolbar -->
+    <div id="editor-bar">
+      <span data-i18n="layoutHint">Drag any button or the stick base to reposition.</span>
+      <div class="editor-btns">
+        <button id="btn-reset-layout" class="btn-secondary" data-i18n="resetLayout">RESET</button>
+        <button id="btn-save-layout" class="btn-primary" data-i18n="saveLayout">SAVE LAYOUT</button>
+      </div>
+    </div>
   </div>
-  <div class="row">
-    <button id="mic" data-state="off" aria-pressed="false">Mic off</button>
-  </div>
-  <div id="status">Not connected.</div>
-  <div id="log"></div>
-</main>
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script type="module">
-import { VoiceKit } from './voice-kit.js';
 
-const $ = (s) => document.querySelector(s);
-const log = (m) => { $('#log').textContent = `${new Date().toLocaleTimeString()}  ${m}\n` + $('#log').textContent; };
-const setStatus = (m) => { $('#status').innerHTML = m; };
+  <!-- PAUSE PANEL -->
+  <section id="screen-paused" class="overlay-screen panel-backdrop">
+    <div class="panel-card">
+      <h2 data-i18n="paused">PAUSED</h2>
+      <div class="panel-actions">
+        <button id="btn-resume" class="btn-primary" data-i18n="resume">RESUME</button>
+        <button id="btn-edit-layout" class="btn-secondary" data-i18n="layoutEditor">EDIT CONTROLS</button>
+        <button id="btn-settings-pause" class="btn-secondary" data-i18n="settings">SETTINGS</button>
+        <button id="btn-quit" class="btn-secondary" data-i18n="quitMenu">MAIN MENU</button>
+      </div>
+    </div>
+  </section>
 
-const PREFIX = 'voice-kit-demo-';
-const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const makeCode = () => Array.from({ length: 4 }, () => ALPHABET[Math.floor(Math.random() * ALPHABET.length)]).join('');
+  <!-- DEATH SCREEN -->
+  <section id="screen-dead" class="overlay-screen panel-backdrop">
+    <div class="panel-card dead-card">
+      <h2 data-i18n="youDied">KIA — DOWN</h2>
+      <div class="stats-grid">
+        <div><span data-i18n="wave">WAVE</span><strong id="dead-wave" dir="ltr">1</strong></div>
+        <div><span data-i18n="kills">KILLS</span><strong id="dead-kills" dir="ltr">0</strong></div>
+        <div><span data-i18n="headshots">HEADSHOTS</span><strong id="dead-headshots" dir="ltr">0</strong></div>
+        <div><span data-i18n="bestWave">BEST</span><strong id="dead-best" dir="ltr">1</strong></div>
+      </div>
+      <div class="panel-actions">
+        <button id="btn-restart" class="btn-primary" data-i18n="restart">DEPLOY AGAIN</button>
+        <button id="btn-dead-menu" class="btn-secondary" data-i18n="quitMenu">MAIN MENU</button>
+      </div>
+    </div>
+  </section>
 
-let peer = null;
-let conn = null;
+  <!-- SETTINGS SCREEN -->
+  <section id="screen-settings" class="overlay-screen panel-backdrop">
+    <div class="panel-card settings-card">
+      <h2 data-i18n="settings">SETTINGS</h2>
+      <div class="field-row">
+        <label data-i18n="language">LANGUAGE</label>
+        <div class="lang-switch">
+          <button class="lang-pill" data-lang="en">EN</button>
+          <button class="lang-pill" data-lang="ar">عربي</button>
+        </div>
+      </div>
+      <div class="field-row">
+        <label for="sel-quality" data-i18n="quality">GRAPHICS</label>
+        <select id="sel-quality">
+          <option value="low" data-i18n="q_low">LOW</option>
+          <option value="medium" data-i18n="q_medium">MEDIUM</option>
+          <option value="high" data-i18n="q_high">HIGH</option>
+          <option value="ultra" data-i18n="q_ultra">ULTRA</option>
+        </select>
+      </div>
+      <div class="field-row">
+        <label for="rng-sens" data-i18n="sensitivity">LOOK SENSITIVITY</label>
+        <input id="rng-sens" type="range" min="0.3" max="2.5" step="0.05" value="1.0">
+      </div>
+      <div class="field-row">
+        <label for="rng-master" data-i18n="masterVol">MASTER VOLUME</label>
+        <input id="rng-master" type="range" min="0" max="1" step="0.05" value="0.85">
+      </div>
+      <div class="field-row">
+        <label for="rng-music" data-i18n="musicVol">AMBIENCE / MUSIC</label>
+        <input id="rng-music" type="range" min="0" max="1" step="0.05" value="0.55">
+      </div>
+      <div class="field-row">
+        <label for="rng-sfx" data-i18n="sfxVol">SFX VOLUME</label>
+        <input id="rng-sfx" type="range" min="0" max="1" step="0.05" value="0.90">
+      </div>
+      <div class="field-row">
+        <label for="rng-voice" data-i18n="voiceVol">VOICE VOLUME</label>
+        <input id="rng-voice" type="range" min="0" max="1" step="0.05" value="0.85">
+      </div>
+      <div class="field-row stack">
+        <label for="inp-ws-url" data-i18n="serverUrl">SIGNALLING URL (OPTIONAL)</label>
+        <input id="inp-ws-url" type="url" dir="ltr" placeholder="wss://your-relay.example.com">
+      </div>
+      <div class="panel-actions">
+        <button id="btn-install-settings" class="btn-secondary btn-install" data-i18n="install">INSTALL APP</button>
+        <button id="btn-settings-back" class="btn-primary" data-i18n="back">BACK</button>
+      </div>
+    </div>
+  </section>
 
-const kit = new VoiceKit({
-  selfId: () => (peer && peer.id) || null,
-  send: (to, data) => {
-    if (conn && conn.open) conn.send({ voice: data });
-  },
-  onChange: (s) => {
-    const btn = $('#mic');
-    btn.textContent = !s.enabled ? 'Mic off' : s.muted ? 'Muted' : 'Mic on';
-    const live = s.peers.filter((p) => p.state === 'connected').length;
-    if (s.enabled || live) setStatus(`Mic ${s.enabled ? (s.muted ? 'muted' : 'on') : 'off'} · ${live} voice link${live === 1 ? '' : 's'}`);
-  },
-});
-window.__voice = kit;
-window.__demo = { get peer() { return peer; }, get conn() { return conn; } };
+  <!-- ONLINE SQUAD LOBBY -->
+  <section id="screen-lobby" class="overlay-screen panel-backdrop">
+    <div class="panel-card settings-card">
+      <h2 data-i18n="online">ONLINE SQUAD</h2>
+      <p class="lobby-note" data-i18n="onlineNote">Local multi-tab sync active. Add a WebSocket signalling URL in Settings for internet rooms.</p>
+      <div id="lobby-join-panel" class="panel-actions">
+        <button id="btn-create-room" class="btn-primary" data-i18n="createRoom">CREATE ROOM</button>
+        <div class="join-row">
+          <input id="inp-room-code" type="text" maxlength="6" dir="ltr" data-i18n-placeholder="roomCode" placeholder="ROOM CODE">
+          <button id="btn-join-room" class="btn-secondary" data-i18n="joinRoom">JOIN ROOM</button>
+        </div>
+      </div>
+      <div id="lobby-room-panel" class="panel-actions" style="display:none">
+        <div class="code-box">
+          <span data-i18n="roomCode">ROOM CODE</span>
+          <strong id="lobby-code-display" dir="ltr">------</strong>
+        </div>
+        <div class="squad-label" data-i18n="players">SQUAD</div>
+        <ul id="lobby-players"></ul>
+        <button id="btn-mic" class="btn-secondary" data-i18n="micOff">MIC MUTED</button>
+        <button id="btn-ready" class="btn-secondary" data-i18n="ready">READY</button>
+        <button id="btn-start-match" class="btn-primary" data-i18n="startMatch">START MATCH</button>
+        <button id="btn-leave-room" class="btn-secondary" data-i18n="leaveRoom">LEAVE</button>
+      </div>
+      <div class="panel-actions">
+        <button id="btn-lobby-back" class="btn-secondary" data-i18n="back">BACK</button>
+      </div>
+    </div>
+  </section>
 
-function wire(c) {
-  conn = c;
-  conn.on('data', (d) => { if (d && d.voice) kit.handle(conn.peer, d.voice); });
-  conn.on('open', () => {
-    const label = conn.peer.startsWith(PREFIX) ? conn.peer.slice(PREFIX.length) : 'the other player';
-    setStatus(`Connected to <span id="code">${label}</span> — press the mic.`);
-    log('data channel open');
-    if (kit.enabled) kit.call(conn.peer);
-  });
-  conn.on('close', () => { kit.drop(conn.peer); setStatus('Peer left.'); log('data channel closed'); });
-}
-
-function start(id) {
-  $('#host').disabled = $('#join').disabled = true;
-  peer = id ? new Peer(id, { debug: 0 }) : new Peer({ debug: 0 });
-  peer.on('open', () => log('signalling peer open: ' + peer.id));
-  peer.on('error', (e) => { log('peer error: ' + (e.type || e.message)); setStatus('Signalling error: ' + (e.type || e.message)); });
-  return peer;
-}
-
-$('#host').onclick = () => {
-  const code = makeCode();
-  $('#code').value = code;
-  start(PREFIX + code).on('open', () => {
-    setStatus(`Room <span id="code">${code}</span> — open this page in another tab and join with that code.`);
-  });
-  peer.on('connection', wire);
-};
-
-$('#join').onclick = () => {
-  const code = ($('#code').value || '').trim().toUpperCase();
-  if (code.length !== 4) return setStatus('Enter the 4-character code.');
-  start();
-  peer.on('open', () => {
-    log('connecting to ' + PREFIX + code);
-    wire(peer.connect(PREFIX + code, { reliable: true }));
-  });
-};
-
-$('#mic').onclick = async () => {
-  if (!kit.enabled) {
-    const r = await kit.enable();
-    log('mic: ' + (r.ok ? 'granted' : r.reason));
-    if (r.ok && conn && conn.open) kit.call(conn.peer);
-  } else {
-    await kit.toggle();
-    log('mic: ' + (kit.muted ? 'muted' : 'unmuted'));
-  }
-  const s = kit.state();
-  $('#mic').textContent = !s.enabled ? 'Mic off' : s.muted ? 'Muted' : 'Mic on';
-};
-
-// deep link for the automated test: ?join=CODE
-const q = new URLSearchParams(location.search);
-if (q.get('join')) { $('#code').value = q.get('join').toUpperCase(); $('#join').click(); }
-</script>
+  <script type="module" src="./js/main.js"></script>
 </body>
 </html>
